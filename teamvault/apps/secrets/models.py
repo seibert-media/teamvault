@@ -11,8 +11,11 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
 from django.contrib.postgres.search import SearchVector, SearchVectorField
 from django.core.exceptions import PermissionDenied, ValidationError
+from django.core.validators import MaxLengthValidator
 from django.db import models
 from django.db.models import BooleanField, Case, Max, Q, QuerySet, Value, When
+from django.db.models.expressions import Combinable
+from django.db.models.functions import Left
 from django.db.models.signals import post_save
 from django.dispatch import receiver
 from django.http import Http404
@@ -29,6 +32,19 @@ from ..audit.auditlog import log
 from ..audit.models import AuditLogCategoryChoices, LogEntry
 
 User = get_user_model()
+
+DESCRIPTION_MAX_LENGTH = 50_000
+
+
+def search_vector() -> Combinable:
+    # PostgreSQL rejects a tsvector above 1 MB and fails the whole statement, so the only
+    # unbounded field is cut here as well. Rows written past validation must not break indexing.
+    return (
+        SearchVector('name', weight='A')
+        + SearchVector(Left('description', DESCRIPTION_MAX_LENGTH), weight='B')
+        + SearchVector('username', weight='C')
+        + SearchVector('filename', weight='D')
+    )
 
 
 class AccessPermissionTypes(models.IntegerChoices):
@@ -158,6 +174,7 @@ class Secret(HashIDModel):
         blank=True,
         null=True,
         help_text=_('Further information on the secret.'),
+        validators=[MaxLengthValidator(DESCRIPTION_MAX_LENGTH)],
     )
     filename = models.CharField(  # noqa: DJ001
         blank=True,
@@ -835,14 +852,7 @@ class SharedSecretData(models.Model):
 
 @receiver(post_save, sender=Secret)
 def update_search_index(sender, **kwargs):  # noqa: ARG001
-    Secret.objects.filter(id=kwargs['instance'].id).update(
-        search_index=(
-            SearchVector('name', weight='A')
-            + SearchVector('description', weight='B')
-            + SearchVector('username', weight='C')
-            + SearchVector('filename', weight='D')
-        ),
-    )
+    Secret.objects.filter(id=kwargs['instance'].id).update(search_index=search_vector())
 
 
 @dataclass(frozen=True, slots=True)
