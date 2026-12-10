@@ -63,11 +63,11 @@ def otp_payload_fields(otp_key_data: str) -> dict:
         raise ValidationError(_('OTP key should have a format like this: ___?secret=___&digits=___ ...')) from exc
 
     secret = params.get('secret', '')
-    is_valid_otp_secret(secret)
     if not secret:
         # Without a seed the remaining parameters cannot produce a code, so
         # storing them would leave a revision that only looks like it has OTP.
         return {}
+    is_valid_otp_secret(secret)
 
     fields = {'otp_key': secret}
     if params.get('digits'):

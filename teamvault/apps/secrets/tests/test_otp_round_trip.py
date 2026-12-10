@@ -120,6 +120,21 @@ class OtpApiRoundTripTests(TestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertIn(response.json(), otp_codes_during(OTP_SECRET, started, time.time()))
 
+    def test_created_secret_without_otp_key_data(self):
+        response = self.api_client.post(
+            reverse('api.secret_list'),
+            {
+                'name': 'api-no-otp',
+                'access_policy': 'discoverable',
+                'content_type': 'password',
+                'secret_data': {'password': 'hunter2'},
+            },
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
+        self.assertFalse(Secret.objects.get(name='api-no-otp').current_revision.otp_key_set)
+
     def test_updated_secret_stores_a_parsed_otp_key(self):
         secret = self._created_secret('', name='api-otp-later')
 
