@@ -27,7 +27,7 @@ classifiers = [
 keywords = ["password", "safe", "manager", "sharing"]
 dependencies = [
     "certifi>=2026.10.19",  # minimum version after emSign root CA breach (GHSA-6q48-6c7w-9gw2)
-    "cryptography~=50.0.0",
+    "cryptography~=51.0.1",
     "django-auth-ldap~=5.4.0",
     "django-bootstrap5==26.2",
     "django-filter==26.2",
