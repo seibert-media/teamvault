@@ -56,18 +56,27 @@ def otp_payload_fields(otp_key_data: str) -> dict:
     Every write path goes through here, so the web form and the API normalize
     and reject identically. Raises ValidationError on anything that could not
     produce codes; callers that need a non-Django error translate it.
+
+    An absent key is not an invalid key: a password-only create/update and a
+    metadata-only save carry no otp_key_data, and must not be validated as one.
     """
+    if not otp_key_data:
+        return {}
+
     try:
         params = extract_otp_params(otp_key_data)
     except Exception as exc:
         raise ValidationError(_('OTP key should have a format like this: ___?secret=___&digits=___ ...')) from exc
 
     secret = params.get('secret', '')
-    is_valid_otp_secret(secret)
     if not secret:
         # Without a seed the remaining parameters cannot produce a code, so
         # storing them would leave a revision that only looks like it has OTP.
         return {}
+
+    # Validate only a key that is actually being set: pyotp rejects an empty
+    # secret, and validating one here would break every password-only write.
+    is_valid_otp_secret(secret)
 
     fields = {'otp_key': secret}
     if params.get('digits'):

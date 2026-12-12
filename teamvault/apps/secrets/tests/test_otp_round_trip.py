@@ -157,3 +157,59 @@ class OtpApiRoundTripTests(TestCase):
         secret.refresh_from_db()
         self.assertEqual(secret.current_revision, original_revision)
         self.assertEqual(secret.current_revision.peek_data(self.owner)['otp_key'].upper(), OTP_SECRET)
+
+
+@override_settings(**COMMON_OVERRIDES)
+class PasswordOnlyApiWriteTests(TestCase):
+    """A password write carries no otp_key_data at all — the CLI's shape.
+
+    An absent OTP key is not an invalid one. pyotp >= 2.12 rejects an empty
+    secret, so validating it here failed every password-only create and update
+    with "OTP key has wrong format" (the whole write path, not just the CLI).
+    """
+
+    def setUp(self):
+        self.owner = make_user('owner')
+        self.api_client = APIClient()
+        self.api_client.force_authenticate(user=self.owner)
+
+    def _create(self, name: str, secret_data: dict):
+        return self.api_client.post(
+            reverse('api.secret_list'),
+            {
+                'name': name,
+                'access_policy': 'discoverable',
+                'content_type': 'password',
+                'secret_data': secret_data,
+            },
+            format='json',
+        )
+
+    def test_create_password_without_otp_key_data(self):
+        response = self._create('api-password-only', {'password': 'hunter2'})
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED, getattr(response, 'data', None))
+        secret = Secret.objects.get(name='api-password-only')
+        self.assertEqual(secret.current_revision.peek_data(self.owner), {'password': 'hunter2'})
+        self.assertFalse(secret.current_revision.otp_key_set)
+
+    def test_update_password_without_otp_key_data_keeps_the_otp_key(self):
+        response = self._create(
+            'api-password-only-update',
+            {'password': 'hunter2', 'otp_key_data': PASTED_OTP_KEY_DATA},
+        )
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED, getattr(response, 'data', None))
+        secret = Secret.objects.get(name='api-password-only-update')
+
+        response = self.api_client.patch(
+            reverse('api.secret_detail', args=[secret.hashid]),
+            {'secret_data': {'password': 'new-password'}},
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK, getattr(response, 'data', None))
+        secret.refresh_from_db()
+        payload = secret.current_revision.peek_data(self.owner)
+        self.assertEqual(payload['password'], 'new-password')
+        self.assertEqual(payload['otp_key'].upper(), OTP_SECRET)
+        self.assertTrue(secret.current_revision.otp_key_set)
