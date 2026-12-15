@@ -35,7 +35,7 @@ jobs:
           fetch-depth: 0
 
       - name: Install system dependencies for python-ldap
-        uses: awalsh128/cache-apt-pkgs-action@009d70260b0f2e115cfa77447f8bd04c8e797064 # v2.0.0
+        uses: awalsh128/cache-apt-pkgs-action@9b0ebd2696a96af6cadc7d8863f1facc97353a82 # v2.0.4
         with:
           packages: libldap2-dev libsasl2-dev
 
